@@ -2,30 +2,41 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>AI CV Ranking - Sage Tunisia</title>
+    <title>AI CV Ranking</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 
+<div class="bg-orb orb-1"></div>
+<div class="bg-orb orb-2"></div>
+
 <div class="container">
-    <h1>AI Resume Ranking</h1>
-    <p class="subtitle">Classement intelligent des candidats — Industrie / Sage Tunisia</p>
+    <header class="hero">
+        <div>
+            <span class="badge">AI Recruitment Engine</span>
+            <h1>Smart CV Ranking</h1>
+            <p>Classement intelligent des candidats selon n’importe quelle Job Description RH.</p>
+        </div>
+    </header>
 
-    <div class="card">
-        <h2>Job Description RH</h2>
-        <textarea id="jobDesc">Nous recherchons un Ingénieur Qualité Industrie Bac+5 avec 3 ans d'expérience minimum, maîtrisant les KPI qualité, les audits, les non-conformités, AMDEC, Ishikawa, Lean, ISO 9001, IATF 16949, SAP, Excel avancé et le reporting qualité. Langues exigées : français et anglais.</textarea>
-    </div>
+    <section class="grid">
+        <div class="card">
+            <h2>1. Job Description RH</h2>
+            <textarea id="jobDesc">Nous recherchons un profil Bac+5 avec 3 ans d'expérience minimum, maîtrisant la gestion de projet, Excel, reporting, communication, français et anglais.</textarea>
+        </div>
 
-    <div class="card">
-        <h2>Upload des CV candidats</h2>
-        <input type="file" id="cvFiles" multiple accept="application/pdf">
-        <button onclick="rank()">Lancer le matching</button>
-    </div>
+        <div class="card">
+            <h2>2. Upload des CV</h2>
+            <p class="muted">Ajoute plusieurs CV PDF pour obtenir un classement automatique.</p>
+            <input type="file" id="cvFiles" multiple accept="application/pdf">
+            <button onclick="rank()">Lancer le matching</button>
+        </div>
+    </section>
 
-    <div class="card">
-        <h2>Résultats</h2>
-        <div id="results"></div>
-    </div>
+    <section class="card results-card">
+        <h2>3. Résultats</h2>
+        <div id="results" class="empty-state">Les résultats apparaîtront ici après analyse.</div>
+    </section>
 </div>
 
 <script>
@@ -50,7 +61,12 @@ async function rank() {
         formData.append("files", f);
     }
 
-    document.getElementById("results").innerHTML = "<p>Analyse en cours...</p>";
+    document.getElementById("results").innerHTML = `
+        <div class="loading">
+            <div class="spinner"></div>
+            <p>Analyse des CV en cours...</p>
+        </div>
+    `;
 
     const res = await fetch("/rank-candidates", {
         method: "POST",
@@ -84,16 +100,17 @@ function display(data) {
     let html = "";
 
     html += `
-        <div class="job-summary">
+        <div class="summary-card">
             <h3>Critères détectés dans la Job Description</h3>
+            <div class="score-grid">
+                <div><span>Expérience exigée</span><b>${data.required_experience} an(s)</b></div>
+                <div><span>Niveau éducation</span><b>${data.required_education}</b></div>
+            </div>
 
-            <p><strong>Expérience exigée :</strong> ${data.required_experience} an(s)</p>
-            <p><strong>Niveau éducation exigé :</strong> ${data.required_education}</p>
+            <h4>Mots-clés / compétences détectés</h4>
+            ${listItems(data.job_keywords, "Aucun mot-clé détecté")}
 
-            <h4>Compétences exigées détectées</h4>
-            ${listItems(data.job_skills, "Aucune compétence détectée")}
-
-            <h4>Langues exigées détectées</h4>
+            <h4>Langues exigées</h4>
             ${listItems(data.job_languages, "Aucune langue détectée")}
         </div>
     `;
@@ -101,14 +118,17 @@ function display(data) {
     if (data.best) {
         html += `
             <div class="best">
-                🏆 Meilleur candidat : ${data.best.filename}
-                <br>Score final : ${data.best.score}%
-                <br>Décision RH : ${data.best.decision}
+                <div>
+                    <span>🏆 Meilleur candidat</span>
+                    <h3>${data.best.filename}</h3>
+                </div>
+                <div class="best-score">${data.best.score}%</div>
+                <span class="decision ${decisionClass(data.best.decision)}">${data.best.decision}</span>
             </div>
         `;
     }
 
-    html += "<h3>Classement complet</h3>";
+    html += `<h3 class="ranking-title">Classement complet</h3>`;
 
     data.ranking.forEach((c, i) => {
         html += `
@@ -121,39 +141,25 @@ function display(data) {
                 <div class="score">Score final : ${c.score}%</div>
 
                 <div class="score-grid">
-                    <div>Similarité sémantique : <b>${c.semantic_score}%</b></div>
-                    <div>Compétences : <b>${c.skill_score}%</b></div>
-                    <div>Langues : <b>${c.language_score}%</b></div>
-                    <div>Expérience : <b>${c.experience_score}%</b></div>
-                    <div>Éducation : <b>${c.education_score}%</b></div>
-                    <div>Texte extrait : <b>${c.length}</b> caractères</div>
-                </div>
-
-                <div class="details-grid">
-                    <div>
-                        <h4>Expérience</h4>
-                        <p>Exigée : ${c.required_experience} an(s)</p>
-                        <p>Détectée CV : ${c.cv_experience} an(s)</p>
-                    </div>
-
-                    <div>
-                        <h4>Éducation</h4>
-                        <p>Exigée : niveau ${c.required_education}</p>
-                        <p>Détectée CV : niveau ${c.cv_education}</p>
-                    </div>
+                    <div><span>Similarité</span><b>${c.semantic_score}%</b></div>
+                    <div><span>Mots-clés</span><b>${c.keyword_score}%</b></div>
+                    <div><span>Langues</span><b>${c.language_score}%</b></div>
+                    <div><span>Expérience</span><b>${c.experience_score}%</b></div>
+                    <div><span>Éducation</span><b>${c.education_score}%</b></div>
+                    <div><span>Texte extrait</span><b>${c.length} caractères</b></div>
                 </div>
 
                 <h4>Pourquoi ce choix ?</h4>
                 <p>${c.explanation}</p>
 
-                <h4>Compétences correspondantes</h4>
-                ${listItems(c.matched_skills, "Aucune compétence correspondante")}
+                <h4>Mots-clés correspondants</h4>
+                ${listItems(c.matched_keywords, "Aucun mot-clé correspondant")}
 
-                <h4>Compétences manquantes</h4>
-                ${listItems(c.missing_skills, "Aucune compétence manquante")}
+                <h4>Mots-clés manquants</h4>
+                ${listItems(c.missing_keywords, "Aucun mot-clé manquant")}
 
-                <h4>Compétences détectées dans le CV</h4>
-                ${listItems(c.cv_skills, "Aucune compétence détectée dans le CV")}
+                <h4>Mots-clés détectés dans le CV</h4>
+                ${listItems(c.cv_keywords, "Aucun mot-clé détecté")}
 
                 <h4>Langues correspondantes</h4>
                 ${listItems(c.matched_languages, "Aucune langue correspondante")}
@@ -162,7 +168,7 @@ function display(data) {
                 ${listItems(c.missing_languages, "Aucune langue manquante")}
 
                 <h4>Langues détectées dans le CV</h4>
-                ${listItems(c.cv_languages, "Aucune langue détectée dans le CV")}
+                ${listItems(c.cv_languages, "Aucune langue détectée")}
 
                 <details>
                     <summary>Afficher un extrait du CV</summary>

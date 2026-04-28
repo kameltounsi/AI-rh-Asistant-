@@ -1,66 +1,62 @@
-# Python bytecode
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Virtual environments
-.venv/
-venv/
-env/
-ENV/
-
-# Flask
-instance/
-.webassets-cache
-static/uploads/
-
-# Environment variables and local configuration
-.env
-.env.*
-!.env.example
-
-# Logs and runtime files
-*.log
-*.pid
-*.seed
-*.sqlite
-*.sqlite3
-
-# Test and coverage artifacts
-.coverage
-.coverage.*
-htmlcov/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Machine learning models and generated artifacts
-models/
-checkpoints/
-runs/
-wandb/
-*.h5
-*.keras
-*.pb
+# =========================
+# 🔥 AI / ML Models
+# =========================
 *.pt
 *.pth
+*.h5
+*.keras
+*.ckpt
+*.bin
 *.onnx
+*.safetensors
 
-# Data folders
+# Dossiers modèles
+models/
+artifacts/
+checkpoints/
+weights/
+
+# =========================
+# 🧠 HuggingFace / Transformers
+# =========================
+*.json
+*.msgpack
+
+# (optionnel si tu veux garder configs → supprime cette ligne)
+# *.json
+
+# =========================
+# 🗃️ Dataset
+# =========================
 data/
-dataset/
 datasets/
+*.csv
+*.parquet
 
-# IDE and editor files
-.idea/
-.vscode/
-*.swp
-*.swo
+# =========================
+# ⚙️ Python
+# =========================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+venv/
+.venv/
 
-# OS files
+# =========================
+# 🧪 Jupyter
+# =========================
+.ipynb_checkpoints/
+
+# =========================
+# 🧾 Logs
+# =========================
+logs/
+*.log
+
+# =========================
+# 💻 OS
+# =========================
 .DS_Store
 Thumbs.db
-desktop.ini
