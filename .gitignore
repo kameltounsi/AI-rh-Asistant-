@@ -15,7 +15,7 @@ models/
 artifacts/
 checkpoints/
 weights/
-
+uploads/
 # =========================
 # 🧠 HuggingFace / Transformers
 # =========================
