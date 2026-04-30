@@ -15,14 +15,14 @@
         <div>
             <span class="badge">AI Recruitment Engine</span>
             <h1>Smart CV Ranking</h1>
-            <p>Classement intelligent des candidats selon n’importe quelle Job Description RH.</p>
+            <p>Classement intelligent des candidats avec explication détaillée du score.</p>
         </div>
     </header>
 
     <section class="grid">
         <div class="card">
             <h2>1. Job Description RH</h2>
-            <textarea id="jobDesc">Nous recherchons un profil Bac+5 avec 3 ans d'expérience minimum, maîtrisant la gestion de projet, Excel, reporting, communication, français et anglais.</textarea>
+            <textarea id="jobDesc">Nous recherchons un Ingénieur Qualité Industrie Bac+5 maîtrisant AMDEC, audit, Lean, SAP, Excel avancé, français et anglais.</textarea>
         </div>
 
         <div class="card">
@@ -101,16 +101,33 @@ function display(data) {
 
     html += `
         <div class="summary-card">
-            <h3>Critères détectés dans la Job Description</h3>
+            <h3>Résumé de la Job Description</h3>
+
             <div class="score-grid">
-                <div><span>Expérience exigée</span><b>${data.required_experience} an(s)</b></div>
-                <div><span>Niveau éducation</span><b>${data.required_education}</b></div>
+                <div><span>Éducation exigée</span><b>${data.required_education}</b></div>
+                <div><span>Expérience détectée</span><b>${data.required_experience} an(s)</b></div>
             </div>
 
-            <h4>Mots-clés / compétences détectés</h4>
+            <h4>Poids demandés</h4>
+            <div class="score-grid">
+                <div><span>Score sémantique</span><b>${data.weights.raw.semantic}</b></div>
+                <div><span>Compétences</span><b>${data.weights.raw.keywords}</b></div>
+                <div><span>Éducation</span><b>${data.weights.raw.education}</b></div>
+                <div><span>Langues</span><b>${data.weights.raw.language}</b></div>
+            </div>
+
+            <h4>Poids normalisés utilisés dans le calcul</h4>
+            <div class="score-grid">
+                <div><span>Sémantique</span><b>${data.weights.normalized.semantic}%</b></div>
+                <div><span>Compétences</span><b>${data.weights.normalized.keywords}%</b></div>
+                <div><span>Éducation</span><b>${data.weights.normalized.education}%</b></div>
+                <div><span>Langues</span><b>${data.weights.normalized.language}%</b></div>
+            </div>
+
+            <h4>Mots-clés détectés dans la Job Description</h4>
             ${listItems(data.job_keywords, "Aucun mot-clé détecté")}
 
-            <h4>Langues exigées</h4>
+            <h4>Langues exigées détectées</h4>
             ${listItems(data.job_languages, "Aucune langue détectée")}
         </div>
     `;
@@ -141,24 +158,32 @@ function display(data) {
                 <div class="score">Score final : ${c.score}%</div>
 
                 <div class="score-grid">
-                    <div><span>Similarité</span><b>${c.semantic_score}%</b></div>
-                    <div><span>Mots-clés</span><b>${c.keyword_score}%</b></div>
-                    <div><span>Langues</span><b>${c.language_score}%</b></div>
-                    <div><span>Expérience</span><b>${c.experience_score}%</b></div>
-                    <div><span>Éducation</span><b>${c.education_score}%</b></div>
+                    <div><span>Score sémantique</span><b>${c.semantic_score}%</b></div>
+                    <div><span>Score compétences</span><b>${c.keyword_score}%</b></div>
+                    <div><span>Score éducation</span><b>${c.education_score}%</b></div>
+                    <div><span>Score langues</span><b>${c.language_score}%</b></div>
                     <div><span>Texte extrait</span><b>${c.length} caractères</b></div>
+                    <div><span>Décision RH</span><b>${c.decision}</b></div>
                 </div>
 
-                <h4>Pourquoi ce choix ?</h4>
+                <h4>Explication du score</h4>
                 <p>${c.explanation}</p>
 
-                <h4>Mots-clés correspondants</h4>
+                <h4>Détails éducation</h4>
+                <p>Éducation exigée : <b>${c.required_education}</b></p>
+                <p>Éducation détectée dans le CV : <b>${c.cv_education}</b></p>
+
+                <h4>Expérience détectée</h4>
+                <p>Expérience dans la JD : <b>${c.required_experience} an(s)</b></p>
+                <p>Expérience dans le CV : <b>${c.cv_experience} an(s)</b></p>
+
+                <h4>Compétences / mots-clés correspondants</h4>
                 ${listItems(c.matched_keywords, "Aucun mot-clé correspondant")}
 
-                <h4>Mots-clés manquants</h4>
+                <h4>Compétences / mots-clés manquants</h4>
                 ${listItems(c.missing_keywords, "Aucun mot-clé manquant")}
 
-                <h4>Mots-clés détectés dans le CV</h4>
+                <h4>Compétences / mots-clés détectés dans le CV</h4>
                 ${listItems(c.cv_keywords, "Aucun mot-clé détecté")}
 
                 <h4>Langues correspondantes</h4>

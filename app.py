@@ -16,6 +16,15 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 MODEL_DIR = BASE_DIR / "artifacts/sentence_transformer_model"
 model = SentenceTransformer(str(MODEL_DIR))
 
+RAW_WEIGHTS = {
+    "semantic": 0.70,
+    "keywords": 0.15,
+    "education": 0.10,
+    "language": 0.50
+}
+
+TOTAL_WEIGHT = sum(RAW_WEIGHTS.values())
+WEIGHTS = {k: v / TOTAL_WEIGHT for k, v in RAW_WEIGHTS.items()}
 
 LANGUAGES = {
     "français": ["français", "francais", "french"],
@@ -28,8 +37,6 @@ LANGUAGES = {
 
 EDUCATION_LEVELS = {
     "bac": 1,
-    "baccalauréat": 1,
-    "baccalaureat": 1,
     "bts": 2,
     "technicien supérieur": 2,
     "licence": 3,
@@ -45,19 +52,29 @@ EDUCATION_LEVELS = {
     "phd": 8
 }
 
+DOMAIN_SKILLS = [
+    "qualité", "controle qualite", "assurance qualite", "audit", "audit interne",
+    "non conformite", "8d", "capa", "amdec", "ishikawa", "5 why", "spc",
+    "lean", "kaizen", "iso 9001", "iatf 16949", "sap", "excel", "excel avance",
+    "reporting", "kpi", "production", "supply chain", "logistique", "stock",
+    "python", "java", "javascript", "typescript", "react", "angular",
+    "spring boot", "node.js", "api", "flask", "fastapi", "docker",
+    "postgresql", "mysql", "mongodb", "machine learning", "deep learning",
+    "nlp", "tensorflow", "pytorch", "pandas", "numpy", "faiss",
+    "finance", "comptabilite", "marketing", "seo", "communication",
+    "gestion de projet", "management", "leadership"
+]
+
 STOPWORDS = {
     "nous", "recherchons", "recherche", "un", "une", "des", "les", "avec",
     "pour", "dans", "sur", "et", "ou", "de", "du", "la", "le", "en",
-    "au", "aux", "minimum", "poste", "profil", "candidat", "candidate",
-    "expérience", "experience", "formation", "maîtrisant", "maitrise",
-    "maitriser", "compétences", "competences", "missions", "responsabilités",
-    "responsabilites", "entreprise", "travail", "équipe", "equipe",
-    "capable", "bonne", "bon", "solide", "connaissance", "connaissances",
-    "exigé", "exige", "demandé", "demande", "souhaité", "souhaite"
+    "au", "aux", "poste", "profil", "candidat", "candidate", "missions",
+    "responsabilites", "experience", "formation", "minimum", "bonne",
+    "bon", "solide", "maitrise", "maitrisant", "travail", "equipe",
+    "page", "langues", "exigees"
 }
 
-
-def normalize_text(text: str) -> str:
+def normalize_text(text):
     text = text.lower()
     replacements = {
         "é": "e", "è": "e", "ê": "e", "ë": "e",
@@ -65,73 +82,61 @@ def normalize_text(text: str) -> str:
         "ç": "c",
         "ù": "u", "û": "u",
         "ô": "o",
-        "î": "i", "ï": "i"
+        "î": "i", "ï": "i",
+        "’": "'", "–": "-", "—": "-"
     }
     for old, new in replacements.items():
         text = text.replace(old, new)
     return text
 
+def clean_text(text):
+    text = normalize_text(text)
+    text = re.sub(r"---\s*page\s*\d+\s*---", " ", text)
+    text = re.sub(r"\bpage\s*\d+\b", " ", text)
+    text = re.sub(r"[^a-z0-9+#.\s-]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
 
-def extract_pdf_text(path: Path) -> str:
+def extract_pdf_text(path):
     doc = fitz.open(str(path))
     pages = []
 
-    for i, page in enumerate(doc, start=1):
+    for page in doc:
         text = page.get_text("text", sort=True)
-
         if not text or len(text.strip()) < 30:
             blocks = page.get_text("blocks")
             text = "\n".join([b[4] for b in blocks if len(b) > 4])
-
-        pages.append(f"\n--- PAGE {i} ---\n{text}")
+        pages.append(text)
 
     return "\n".join(pages).strip()
 
+def extract_keywords(text, max_terms=60):
+    text_norm = clean_text(text)
+    found = set()
 
-def extract_keywords(text: str, max_terms: int = 80):
-    text_norm = normalize_text(text)
-    text_norm = re.sub(r"[^a-z0-9+#.\s-]", " ", text_norm)
-    text_norm = re.sub(r"\s+", " ", text_norm).strip()
+    for skill in DOMAIN_SKILLS:
+        skill_norm = normalize_text(skill)
+        if re.search(r"(?<!\w)" + re.escape(skill_norm) + r"(?!\w)", text_norm):
+            found.add(skill_norm)
 
     words = text_norm.split()
-    candidates = set()
 
-    for n in [1, 2, 3]:
+    for n in [3, 2]:
         for i in range(len(words) - n + 1):
-            expr = " ".join(words[i:i+n]).strip()
+            phrase = " ".join(words[i:i+n])
+            parts = phrase.split()
 
-            if len(expr) < 3:
+            if len(phrase) < 4 or len(phrase) > 45:
                 continue
 
-            parts = expr.split()
-
-            if any(part in STOPWORDS for part in parts):
+            if any(p in STOPWORDS for p in parts):
                 continue
 
-            if expr.isdigit():
-                continue
+            found.add(phrase)
 
-            if len(expr) > 45:
-                continue
+    return sorted(list(found))[:max_terms]
 
-            candidates.add(expr)
-
-    priority_terms = []
-    normal_terms = []
-
-    for item in candidates:
-        if any(char.isdigit() for char in item) or any(x in item for x in ["+", "#", "."]):
-            priority_terms.append(item)
-        elif len(item.split()) >= 2:
-            priority_terms.append(item)
-        else:
-            normal_terms.append(item)
-
-    final_terms = sorted(priority_terms) + sorted(normal_terms)
-    return final_terms[:max_terms]
-
-
-def extract_languages(text: str):
+def extract_languages(text):
     text_norm = normalize_text(text)
     found = []
 
@@ -143,31 +148,13 @@ def extract_languages(text: str):
 
     return sorted(list(set(found)))
 
-
-def extract_experience_years(text: str):
+def extract_experience(text):
     text_norm = normalize_text(text)
-
-    patterns = [
-        r"(\d+)\s*(?:ans|annees|annee)\s*(?:d['’]?)?\s*(?:experience)?",
-        r"experience\s*(?:de)?\s*(\d+)\s*(?:ans|annees|annee)",
-        r"minimum\s*(\d+)\s*(?:ans|annees|annee)"
-    ]
-
-    years = []
-
-    for pattern in patterns:
-        for match in re.findall(pattern, text_norm):
-            try:
-                value = int(match)
-                if 0 <= value <= 40:
-                    years.append(value)
-            except ValueError:
-                pass
-
+    matches = re.findall(r"(\d+)\s*(?:ans|annees|annee)", text_norm)
+    years = [int(x) for x in matches if 0 <= int(x) <= 40]
     return max(years) if years else 0
 
-
-def extract_education_level(text: str):
+def extract_education(text):
     text_norm = normalize_text(text)
     levels = []
 
@@ -177,25 +164,21 @@ def extract_education_level(text: str):
 
     return max(levels) if levels else 0
 
-
-def ratio_score(candidate_value, required_value):
-    if required_value <= 0:
+def ratio_score(candidate, required):
+    if required <= 0:
         return 1.0
-    return min(candidate_value / required_value, 1.0)
+    return min(candidate / required, 1.0)
 
-
-def get_decision(score):
+def decision(score):
     if score >= 75:
         return "Présélection"
-    if score >= 55:
+    if score >= 60:
         return "Revue manuelle"
     return "Non prioritaire"
 
-
 @app.route("/")
-def index():
+def home():
     return render_template("index.html")
-
 
 @app.route("/rank-candidates", methods=["POST"])
 def rank_candidates():
@@ -210,8 +193,8 @@ def rank_candidates():
 
     job_keywords = extract_keywords(job_description)
     job_languages = extract_languages(job_description)
-    required_experience = extract_experience_years(job_description)
-    required_education = extract_education_level(job_description)
+    required_education = extract_education(job_description)
+    required_experience = extract_experience(job_description)
 
     job_embedding = model.encode(
         [job_description],
@@ -231,8 +214,8 @@ def rank_candidates():
 
         cv_keywords = extract_keywords(cv_text)
         cv_languages = extract_languages(cv_text)
-        cv_experience = extract_experience_years(cv_text)
-        cv_education = extract_education_level(cv_text)
+        cv_education = extract_education(cv_text)
+        cv_experience = extract_experience(cv_text)
 
         cv_embedding = model.encode(
             [cv_text],
@@ -240,64 +223,70 @@ def rank_candidates():
         ).astype("float32")
 
         semantic_score = float(np.dot(cv_embedding, job_embedding.T)[0][0])
+        semantic_score = max(0, min(semantic_score, 1))
 
         matched_keywords = sorted(list(set(cv_keywords) & set(job_keywords)))
         missing_keywords = sorted(list(set(job_keywords) - set(cv_keywords)))
-
         keyword_score = len(matched_keywords) / max(1, len(job_keywords)) if job_keywords else 1.0
 
         matched_languages = sorted(list(set(cv_languages) & set(job_languages)))
         missing_languages = sorted(list(set(job_languages) - set(cv_languages)))
         language_score = len(matched_languages) / max(1, len(job_languages)) if job_languages else 1.0
 
-        experience_score = ratio_score(cv_experience, required_experience)
         education_score = ratio_score(cv_education, required_education)
 
         final_score = (
-            0.60 * semantic_score +
-            0.10 * keyword_score +
-            0.10 * language_score +
-            0.10 * experience_score +
-            0.10 * education_score
+            WEIGHTS["semantic"] * semantic_score +
+            WEIGHTS["keywords"] * keyword_score +
+            WEIGHTS["education"] * education_score +
+            WEIGHTS["language"] * language_score
         ) * 100
 
         final_score = round(final_score, 2)
-        decision = get_decision(final_score)
 
         explanation = (
-            f"Le score final est calculé avec 60% de similarité sémantique, "
-            f"10% de correspondance des compétences/mots-clés, 10% langues, "
-            f"10% expérience et 10% éducation. "
-            f"Le candidat correspond à {len(matched_keywords)} mot(s)-clé(s) sur {len(job_keywords)}, "
-            f"{len(matched_languages)} langue(s) sur {len(job_languages)}, "
-            f"{cv_experience} an(s) d'expérience détectée(s) contre {required_experience} exigé(s), "
-            f"et un niveau éducation estimé à {cv_education} contre {required_education} exigé."
+            f"Le score est calculé selon la formule demandée : "
+            f"score sémantique = 0.70, compétences = 0.15, éducation = 0.10, langues = 0.50. "
+            f"Comme la somme des poids est 1.45, les poids sont normalisés automatiquement "
+            f"pour obtenir un score final sur 100. "
+            f"Le candidat obtient {round(semantic_score * 100, 2)}% en similarité sémantique, "
+            f"{round(keyword_score * 100, 2)}% en compétences, "
+            f"{round(education_score * 100, 2)}% en éducation et "
+            f"{round(language_score * 100, 2)}% en langues."
         )
 
         results.append({
             "filename": file.filename,
             "score": final_score,
-            "decision": decision,
+            "decision": decision(final_score),
 
             "semantic_score": round(semantic_score * 100, 2),
             "keyword_score": round(keyword_score * 100, 2),
-            "language_score": round(language_score * 100, 2),
-            "experience_score": round(experience_score * 100, 2),
             "education_score": round(education_score * 100, 2),
+            "language_score": round(language_score * 100, 2),
 
-            "required_experience": required_experience,
-            "cv_experience": cv_experience,
-            "required_education": required_education,
-            "cv_education": cv_education,
+            "raw_weights": RAW_WEIGHTS,
+            "normalized_weights": {
+                "semantic": round(WEIGHTS["semantic"] * 100, 2),
+                "keywords": round(WEIGHTS["keywords"] * 100, 2),
+                "education": round(WEIGHTS["education"] * 100, 2),
+                "language": round(WEIGHTS["language"] * 100, 2)
+            },
 
             "matched_keywords": matched_keywords,
             "missing_keywords": missing_keywords,
             "cv_keywords": cv_keywords,
+            "job_keywords": job_keywords,
 
-            "job_languages": job_languages,
-            "cv_languages": cv_languages,
             "matched_languages": matched_languages,
             "missing_languages": missing_languages,
+            "cv_languages": cv_languages,
+            "job_languages": job_languages,
+
+            "required_education": required_education,
+            "cv_education": cv_education,
+            "required_experience": required_experience,
+            "cv_experience": cv_experience,
 
             "explanation": explanation,
             "preview": cv_text[:1500],
@@ -309,12 +298,20 @@ def rank_candidates():
     return jsonify({
         "job_keywords": job_keywords,
         "job_languages": job_languages,
-        "required_experience": required_experience,
         "required_education": required_education,
+        "required_experience": required_experience,
+        "weights": {
+            "raw": RAW_WEIGHTS,
+            "normalized": {
+                "semantic": round(WEIGHTS["semantic"] * 100, 2),
+                "keywords": round(WEIGHTS["keywords"] * 100, 2),
+                "education": round(WEIGHTS["education"] * 100, 2),
+                "language": round(WEIGHTS["language"] * 100, 2)
+            }
+        },
         "best": results[0] if results else None,
         "ranking": results
     })
-
 
 if __name__ == "__main__":
     app.run(debug=True)
